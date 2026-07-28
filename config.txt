@@ -1,3 +1,3 @@
-api_key=sk-c6cc051978bb41faaaabe717118b9de5
+api_key=sk-********************
 api_base=https://dashscope.aliyuncs.com/compatible-mode/v1
 model=qwen3.6-flash
