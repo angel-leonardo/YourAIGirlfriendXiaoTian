@@ -32,16 +32,15 @@ model=模型名称
 
 ### 2. 运行程序
 
-**方式一：直接运行 exe**
+安装与运行目前一致打包为脚本文件
 
-双击 `dist/AI_Girlfriend.exe` 即可运行。
+#### 使用安装与运行脚本
 
-**方式二：从源码运行**
+运行`install.bat`会检查系统是否有conda或系统python，若有将直接解决环境，然后直接运行`run.bat`即可
 
-```bash
-pip install openai
-python girlfriend.py
-```
+#### 手动
+
+查一下代码，用python手动解决一下环境即可，就一个OpenAI的库
 
 ### 3. 开始聊天
 
@@ -52,23 +51,17 @@ python girlfriend.py
 | 文件 | 说明 |
 |------|------|
 | `config.txt` | API 配置文件，首次使用前需编辑 |
+| `CHANGELOG.md` | 更新日志 |
 | `girlfriend.py` | 主程序源码 |
+| `settings,ini` | 保留系统设置，请在UI中修改 |
 | `chat_history.txt` | 聊天记录（自动生成） |
 | `memories.txt` | 长期记忆（自动提取生成） |
 | `current_memory.txt` | 当前加载的记忆（自动生成，每次启动自动读取） |
-| `build.py` | 打包脚本 |
+| `install.bat` | 安装环境脚本 |
+| `run.bat` | python运行脚本 |
 | `README.md` | 本文件 |
-
-## 打包为 exe
-
-```bash
-python build.py
-```
-
-打包完成后，exe 文件位于 `dist/AI_Girlfriend.exe`。
 
 ## 注意事项
 
 - 请妥善保管 `config.txt` 中的 API Key，不要分享给他人
 - `memories.txt` 和 `chat_history.txt` 可以手动编辑或删除后重新生成
-- 程序会保留最近 20 条对话在上下文中，更早的内容通过记忆文件提供
