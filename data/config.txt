@@ -1,0 +1,5 @@
+api_key=sk-*****************************
+api_base=https://dashscope.aliyuncs.com/compatible-mode/v1
+model=qwen3.6-flash
+vision_model=qwen-vl-plus
+image_gen_model=wanx2.1-t2i-turbo

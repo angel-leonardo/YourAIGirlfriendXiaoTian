@@ -14,7 +14,7 @@ if %errorlevel% equ 0 (
 
     :: Try known conda env paths
     set "CONDA_BASE=D:\ProgramData\Anaconda"
-    for %%e in (galgame AI_fund base pynum QFT thesis ai4sci) do (
+    for %%e in (llm galgame AI_fund base pynum QFT thesis ai4sci) do (
         if "!TARGET_PYTHON!"=="" (
             if exist "!CONDA_BASE!\envs\%%e\python.exe" (
                 "!CONDA_BASE!\envs\%%e\python.exe" -c "import openai; import tkinter" >nul 2>&1
@@ -28,11 +28,11 @@ if %errorlevel% equ 0 (
 
     :: If no suitable env, try to create one
     if "!TARGET_PYTHON!"=="" (
-        echo   No suitable env found, creating 'galgame' environment...
-        call conda create -n galgame python=3.13 -y >nul 2>&1
-        if exist "!CONDA_BASE!\envs\galgame\python.exe" (
-            set "TARGET_PYTHON=!CONDA_BASE!\envs\galgame\python.exe"
-            echo   Created and using: galgame
+        echo   No suitable env found, creating 'llm' environment...
+        call conda create -n llm python=3.13 -y >nul 2>&1
+        if exist "!CONDA_BASE!\envs\llm\python.exe" (
+            set "TARGET_PYTHON=!CONDA_BASE!\envs\llm\python.exe"
+            echo   Created and using: llm
         )
     )
 )
@@ -100,12 +100,12 @@ set "RUN_PYTHON=venv\Scripts\python.exe"
 
 :: 5. Install dependencies
 echo [3/4] Checking dependencies...
-"%RUN_PYTHON%" -c "import openai; import tkinter" >nul 2>&1
+"%RUN_PYTHON%" -c "import openai; import PIL; import PyQt5" >nul 2>&1
 if %errorlevel% neq 0 (
-    echo   Installing openai...
-    "%RUN_PYTHON%" -m pip install openai
-    if %errorlevel% neq 0 (
-        echo [ERROR] Failed to install openai
+    echo   Installing dependencies...
+    "%RUN_PYTHON%" -m pip install openai Pillow PyQt5
+    if !errorlevel! neq 0 (
+        echo [ERROR] Failed to install dependencies
         pause
         exit /b 1
     )
@@ -120,6 +120,8 @@ if not exist "config.txt" (
     echo api_key=YOUR_API_KEY > config.txt
     echo api_base=https://dashscope.aliyuncs.com/compatible-mode/v1 >> config.txt
     echo model=qwen3.6-flash >> config.txt
+    echo vision_model=qwen-vl-plus >> config.txt
+    echo image_gen_model=wanx2.1-t2i-turbo >> config.txt
     echo.
     echo Please edit config.txt with your API Key before running!
 ) else (
@@ -133,7 +135,7 @@ echo     echo [ERROR] config.txt not found >> run.bat
 echo     pause >> run.bat
 echo     exit /b 1 >> run.bat
 echo ) >> run.bat
-echo "%RUN_PYTHON%" girlfriend.py >> run.bat
+echo "%RUN_PYTHON%" main.py >> run.bat
 
 echo.
 echo ========================================

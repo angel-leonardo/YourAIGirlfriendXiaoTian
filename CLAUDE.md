@@ -4,158 +4,246 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-**AI 女友聊天助手** — a tkinter-based desktop chat application that simulates a girlfriend ("小甜") powered by LLM APIs. It features paginated chat history with date separators, automatic memory extraction, proactive heartbeat conversations, sleep mode, reaction delay for multi-message bursts, and AI response splitting into short sequential messages. Supports any OpenAI-compatible API (OpenAI, DeepSeek, SiliconFlow, DashScope, etc.).
+**AI 女友聊天助手** ("小甜") — a PyQt5 desktop chat app (v0.7) that simulates a girlfriend powered by LLM APIs. Features: paginated chat history with date separators, automatic memory extraction, short-term memory with forgetting, news knowledge base for current events, async reply with quote mechanism, reaction delay, message splitting, customizable chat background (solid color/image/AI-generated), proactive heartbeat conversations, sleep mode with memory cleanup, image sending/receiving (vision + AI generation), and daily content sharing (B站/知乎 links + AI images). Supports any OpenAI-compatible API with DashScope-specific features (联网搜索, 视觉识别, 图片生成).
 
-## Setup & Dependencies
+## Python Environment
 
-```bash
-pip install openai
-```
-
-Only the `openai` package is required. No other dependencies.
+**Conda env: `llm`**
+- Path: `D:\ProgramData\Anaconda\envs\llm\python.exe`
+- Python 3.13, key packages: `openai`, `Pillow`, `PyQt5`
+- Use this env for running, testing, and installing dependencies:
+  ```bash
+  D:\ProgramData\Anaconda\envs\llm\python.exe main.py
+  D:\ProgramData\Anaconda\envs\llm\python.exe -m pip install <package>
+  ```
 
 ## Common Commands
 
 | Task | Command |
 |------|---------|
-| Run from source | `python girlfriend.py` |
-| Run via launcher (uses conda env) | `run.bat` |
-| Install dependencies & setup venv | `install.bat` |
-| Build exe | `python build.py` (requires PyInstaller) |
-| Package with PyInstaller directly | `pyinstaller AI_Girlfriend.spec` |
+| Run from source | `D:\ProgramData\Anaconda\envs\llm\python.exe main.py` |
+| Run via launcher | `run.bat` (uses conda `llm` env) |
+| Install deps & setup | `install.bat` (auto-detects conda/system Python, creates venv) |
+| Build exe | `pyinstaller Tian.exe.spec` → outputs `dist/Tian.exe` |
 
-The built exe outputs to `dist/AI_Girlfriend.exe`.
+**No tests, linting, or type checking configured.** This is a single-developer GUI app.
 
 ## Configuration
 
-| File | Purpose |
-|------|---------|
-| `config.txt` | API credentials (`api_key`, `api_base`, `model`). Must exist before running. |
-| `settings.ini` | Runtime settings (heartbeat, sleep, cleanup, reaction delay, page size). Auto-created, editable via UI settings dialog. |
+| File | Format | Purpose |
+|------|--------|---------|
+| `data/config.txt` | `key=value` (no section headers) | API credentials + model names. **Must exist before running.** |
+| `data/settings.ini` | `key=value` | Runtime settings (heartbeat, sleep, reaction delay, page size, daily share, window size, background). Auto-created with defaults. |
 
-Example `config.txt`:
+**config.txt example (in `data/`):**
 ```
 api_key=YOUR_KEY
 api_base=https://dashscope.aliyuncs.com/compatible-mode/v1
 model=qwen3.6-flash
+vision_model=qwen-vl-plus
+image_gen_model=wanx2.1-t2i-turbo
 ```
 
 ## Architecture
 
-### Single-file structure
+### Project structure
 
-The entire application lives in **`girlfriend.py`** (~800 lines). Key components:
+```
+├── main.py                 # Entry point + GirlfriendChatApp (QMainWindow orchestrator)
+├── config.py               # Constants, paths (all data under data/), SYSTEM_PROMPT, HEARTBEAT_TOPICS
+├── models.py               # ModelManager — chat / vision / image gen
+├── memory.py               # Memory system + MemoryManager (forgetting & consolidation)
+├── chat_history.py         # Chat I/O — text/image/link/quote bubbles, pagination
+├── message_splitter.py     # split_message() — split long AI replies
+├── heartbeat.py            # HeartbeatManager — script sharing + topic generation
+├── sleep_mode.py           # SleepManager — sleep detection + memory cleanup
+├── web_search.py           # DashScope enable_search wrapper
+├── news_knowledge.py       # News knowledge base + opinion generation
+├── image_handler.py        # ImageHandler — save/analyze/generate images
+├── script_manager.py       # 7-day script system (generate/cache/share)
+├── profile_manager.py      # Xiao Tian preference profile (binary storage)
+├── settings.py             # load_settings() / save_settings() (business logic only)
+├── girlfriend.py           # Compat shim → redirects to main.py
+│
+├── ui_qt/                  # PyQt5 frontend
+│   ├── chat_area.py        # ChatArea — bubbles + BackgroundWidget (paintEvent bg)
+│   ├── input_area.py       # InputArea — text + attach + send
+│   ├── settings_dialog.py  # SettingsDialog (PyQt5)
+│   ├── dialogs.py          # DateSearchDialog
+│   ├── background_dialog.py # Background settings (color/image/AI gen)
+│   └── tk_compat.py        # TkCompat — tkinter API adapter for sleep_mode.py
+│
+├── data/                   # ALL runtime data (auto-created, backward-compat migrated)
+│   ├── config.txt          # API credentials + model config
+│   ├── settings.ini        # Runtime settings
+│   ├── chat_history.txt    # Persistent chat log
+│   ├── memories.txt        # Long-term memory
+│   ├── current_memory.txt  # Memory mirror for fast loading
+│   ├── short_term_memory.txt # Recent conversation (short-term, 5k limit)
+│   ├── news_knowledge.txt  # Cached news + Xiao Tian's opinions
+│   ├── memory_meta.json    # Timestamps (last_open/exit/forget)
+│   ├── script_7day.json    # 7-day script cache
+│   ├── xiaotian_profile.dat # Preference profile (binary/pickle)
+│   ├── images/             # User + AI generated images
+│   └── backgrounds/        # AI-generated backgrounds
+│
+├── legacy/                 # Deprecated code (not used)
+│   └── ui/                 # Old tkinter UI components
+│
+├── pyqt_libs/              # Local PyQt5 install (optional fallback)
+├── run.bat                 # Launch via conda llm env
+├── install.bat             # Auto-detect Python + setup
+└── Tian.exe.spec           # PyInstaller spec (entry: main.py)
+```
 
-- **Constants**: File paths (`CONFIG_FILE`, `CHAT_FILE`, `MEMORY_FILE`, `CURRENT_MEMORY_FILE`), `SYSTEM_PROMPT`, `HEARTBEAT_TOPICS` (preset topic pool), `MAX_SPLIT_MSGS` (5), `MAX_SPLIT_LEN` (20), `BUBBLE_TAG` ("@split").
-- **Config/Memory I/O**: `load_config()`, `load_memories()`, `load_chat_bubbles()`, `append_bubble()` — all use plain text files, no database.
-- **Chat history format**: Each message bubble is one line: `[YYYY-MM-DD HH:MM] 角色[@split]: 内容`. Empty user messages are NOT written (fixes heartbeat bug). Old paired format is auto-converted on first load.
-- **Pagination**: `load_chat_bubbles(limit, start_date)` loads recent N messages (default 100) or messages from a specific date. "Load more" button loads older messages.
-- **Date separators**: `_add_date_separator()` inserts centered date headers between different dates in the chat UI.
-- **Message splitting**: `split_message()` splits long text into ≤20-char chunks (max 5), respecting punctuation boundaries. `_convert_old_format()` migrates v0.1 paired format to v2 bubble format.
-- **Memory extraction**: `extract_memory()` makes a separate LLM call after each exchange to extract user facts (preferences, habits, personal info) into `memories.txt` with priority levels `[重要级:1-5]`. Runs in a background thread.
-- **Memory cleanup**: `cleanup_memories()` removes old low-priority memories during sleep mode. Probabilistic based on `cleanup_rate` setting.
-- **Settings persistence**: `load_settings()` / `save_settings()` read/write `settings.ini`. `SettingsDialog` class provides a tkinter modal dialog for user configuration.
-- **`DateSearchDialog`**: Modal dialog for searching chat history by date (YYYY-MM-DD format).
-- **`GirlfriendChatApp`**: The main tkinter class. Manages the UI, OpenAI client, chat flow, reaction timer, heartbeat scheduler, sleep mode, and pagination.
+### Two-layer design: business logic ↔ PyQt5 frontend
 
-### Chat flow (v0.3)
+```
+Business logic (UI-agnostic)         PyQt5 frontend
+─────────────────────────────        ──────────────────
+main.py          ← orchestrator →    ui_qt/
+config.py                            ui_qt/chat_area.py      (bubbles + background)
+models.py                            ui_qt/input_area.py     (text + attach + send)
+memory.py                            ui_qt/settings_dialog.py
+chat_history.py                      ui_qt/dialogs.py        (date search)
+message_splitter.py                  ui_qt/background_dialog.py (color/image/AI gen)
+heartbeat.py                         ui_qt/tk_compat.py      (adapter, see below)
+sleep_mode.py     ← needs TkCompat →
+web_search.py
+news_knowledge.py
+image_handler.py
+script_manager.py
+profile_manager.py
+```
 
-1. User types message → displayed immediately via `_add_bubble()`, saved via `append_bubble("用户", msg)`, accumulated in `pending_user_msg`.
-2. **Reaction timer** starts (random 1-5s). If user sends another message before it fires, the timer resets and the new message is appended.
-3. When the timer fires, all accumulated messages are combined and sent to `_call_api()` in a **background thread** — builds context from last 40 individual bubbles (merged consecutive assistant bubbles) + loaded memories + system prompt, calls the LLM.
-4. Response is split by `split_message()` into short sequential bubbles (500ms gaps) via `_add_split_bubbles()`. Each bubble is saved individually via `append_bubble("小甜", part, is_split=True)`.
-5. After all bubbles are displayed, `extract_memory()` is spawned in another **background thread** to analyze the exchange and append new facts to memory files.
+### Critical: data/ directory
+
+**All runtime data lives in `data/`**, not the project root. `config.py` defines all paths relative to `DATA_DIR = APP_DIR/data/`. A backward-compat migration in `config.py` automatically moves old root-level files into `data/` on first run after upgrade.
+
+When adding new runtime files (caches, metadata, user content), always place them under `data/` — add the path constant to `config.py` and update `_migrate_old_files()` if users might have the file at root from an older version.
+
+### Critical: Cross-thread UI rule
+
+**All background threads MUST use `self._post(func, *args)` or `self._post_delayed(ms, func, *args)` to call any UI method.** These use Qt `pyqtSignal` internally (`_SignalRelay`). Never call UI methods directly from threads — it will crash or silently fail.
+
+```python
+# ✓ Correct — from background thread
+self._post(self.chat_area.add_text_bubble, "hello", False)
+self._post_delayed(500, self._set_status, "done")
+
+# ✗ Wrong — from background thread
+self.chat_area.add_text_bubble("hello", False)  # CRASH
+```
+
+### Critical: TkCompat adapter pattern
+
+`sleep_mode.py` was written for tkinter and uses `self.root.after()`, `self.root.iconify()`, etc. Since v0.7 uses PyQt5, `ui_qt/tk_compat.py` provides a `TkCompat` wrapper that translates tkinter API calls into Qt equivalents (`QTimer`, `showMinimized()`, etc.).
+
+**If you modify `sleep_mode.py`**, keep its API tkinter-compatible (after/after_cancel/iconify/deiconify/lift). The `TkCompat` adapter handles the translation.
+
+### Critical: Legacy code warnings
+
+- **`settings.py`** contains `load_settings()`/`save_settings()` (used everywhere) BUT ALSO an orphaned tkinter `SettingsDialog` class. **The active settings dialog is `ui_qt/settings_dialog.py`** (PyQt5). Don't confuse them.
+- **`legacy/ui/`** — old tkinter UI code. **Not used.** The active UI is in `ui_qt/`.
+- **`girlfriend.py`** — compat shim that redirects to `main.py`.
+- **All runtime data files** are in `data/`, not at the project root. Never create new runtime files at root — use `DATA_DIR` from `config.py`.
+
+### Chat flow
+
+1. User sends text/image → displayed immediately, accumulated in `pending_user_msgs` / `pending_images`. User can send more while AI is responding (async mode).
+2. **Reaction timer** starts (random 1-5s). Resets on new messages.
+3. Timer fires → background thread: if images present, `ImageHandler.analyze_image()` via `ModelManager.vision_analyze()`, then image descriptions injected into chat context.
+4. **Short-term memory** loaded and injected into system prompt.
+5. **News knowledge base** checks if user is discussing news → searches cache or web → injects context.
+6. AI response split by `split_message()` into short sequential bubbles (500ms display gaps).
+7. **Quote reply**: 60% probability (configurable) to show quote bubble referencing user's message.
+8. Background thread: `extract_memory()` analyzes exchange → appends to long-term memory files.
+9. Exchange appended to `short_term_memory.txt` (triggers forgetting if over 5k chars).
+10. If interrupted during step 3-6, original reply may be discarded (60% probability) or kept with quote.
 
 ### Chat History Format
 
-Each line in `chat_history.txt` is one bubble:
+Each bubble is one line in `chat_history.txt`, separated by blank lines:
 ```
-[2026-07-28 14:30] 用户: 你好啊
-
-[2026-07-28 14:30] 小甜: 你好！
-[2026-07-28 14:30] 小甜 @split: 今天过得怎么样？
-
-[2026-07-28 15:00] 小甜: 今天吃了什么好吃的呀？
+[2026-08-17 14:30] 用户: 看看这张图
+[2026-08-17 14:30] 用户 @image: images/20260817_143000.png
+[2026-08-17 14:30] 小甜: 好可爱的小猫！
+[2026-08-17 14:31] 小甜 @image: images/20260817_143100.jpg
+[2026-08-17 14:31] 小甜 @split: 给你画了一只小猫！
+[2026-08-17 14:32] 小甜 @link: https://www.bilibili.com/video/BV123 | 这个视频超好笑
+[2026-08-17 14:33] 小甜 @quote 用户>你好|你好呀～
 ```
 
-- `@split` tag marks split AI messages (part of a multi-bubble response)
-- Empty user messages are NOT written (heartbeats, sleep greetings are assistant-only)
-- Lines separated by blank lines for readability
-- Old v0.1 paired format is auto-converted on first load via `_convert_old_format()`
+Tags: `@split` (split message part), `@image` (image, content=relative path), `@link` (url | description), `@quote` (quoted_role>quoted_text|reply_text). Old v0.1 paired format auto-converted on first load.
 
-### Pagination
+### ModelManager (`models.py`)
 
-- `page_size` (default 100) controls how many messages load initially
-- `_load_chat_page()` loads the most recent N bubbles
-- `_load_more_history()` clears the view and loads all messages up to the current offset
-- "加载更多历史记录" button appears at the top when older messages exist
-- Date search loads all messages from the specified date onward
+Unified API client managing three model types via OpenAI-compatible protocol:
+- `chat()` — normal chat completion
+- `chat_with_search()` — chat with DashScope `enable_search` for web news
+- `vision_analyze()` — image recognition via `qwen-vl-plus` (base64 data URI)
+- `generate_image()` — image generation via DashScope async task API (submit → poll → download to `images/`)
 
-### Reaction Delay (反应延迟)
+### Heartbeat system (`heartbeat.py`)
 
-When the user sends a message, a random timer (configurable `reaction_min`/`reaction_max`, default 1-5s) starts instead of immediately calling the API:
+Three-tier topic generation with configurable ratios:
+- **30% preset**: from `HEARTBEAT_TOPICS` list in config.py
+- **35% news**: `chat_with_search()` searches real-time trending topics + user memories
+- **35% personalized**: LLM generates topic from user memories
 
-- If the user sends another message before the timer fires, the timer resets and the new message is appended to `pending_user_msg`.
-- When the timer fires, all accumulated messages are combined and sent as one API request.
-- This prevents the AI from "interrupting" when the user sends multiple short messages in quick succession.
-- State: `reaction_timer_id` (timer handle), `pending_user_msg` (buffer).
-
-### Message Splitting (短句模式)
-
-AI responses are automatically split into short sequential messages via `split_message()`:
-
-- Max 20 characters per message, max 5 messages total.
-- Splits at natural punctuation boundaries (。！？；…), falls back to commas.
-- Messages are displayed with 500ms gaps via `_add_split_bubbles()` using `root.after()`, simulating a real person typing.
-- Very short responses (≤20 chars) are not split.
-
-### Heartbeat (心跳话题)
-
-When the user is inactive for a configurable interval (default 5-10 min), the AI proactively starts a conversation:
-
-- **70% preset**: randomly picks from `HEARTBEAT_TOPICS` (hardcoded list of ~20 questions).
-- **30% LLM-generated**: calls the LLM with current memories to generate a personalized topic.
-- Timer resets on every user message. Configurable via settings dialog or `settings.ini`.
-- Heartbeat messages display with a yellow background and 💛 icon.
-
-### Sleep Mode (睡眠模式)
-
-A background checker runs every 60 seconds to detect sleep hours (default 0:00-8:00):
-
-- **Entering sleep**: sends "goodnight" message, triggers memory cleanup (low-priority memories >7 days old), minimizes window after 2s.
-- **Exiting sleep**: restores window, sends "good morning" greeting, resumes heartbeat.
-- Sleep range supports wrap-around midnight (e.g., 23-7).
-- During sleep: heartbeat paused, user messages still handled (but sleep check continues).
+**Daily content sharing**: 1-2 times/day, shares B站视频/知乎问题 (via `web_search.py`) or AI-generated images (via `image_handler.py`).
 
 ### Memory system
 
-- **`memories.txt`**: main long-term memory store. Each line: `[重要级:X] [YYYY-MM-DD] 类别: 内容`.
-- **`current_memory.txt`**: mirror of `memories.txt` for fast loading (synced via `sync_current_memory()` after every write).
-- **Priority levels**: 1 (least important, e.g., casual mentions) to 5 (most important, e.g., birthday, major events). Assigned by LLM during extraction. Un-tagged memories default to 3.
-- **Context loading**: `load_memories()` reads both `current_memory.txt` and `memories.txt`, concatenated.
+**Long-term** (`memories.txt` + `current_memory.txt`):
+- Format: `[重要级:X] [YYYY-MM-DD] 类别: 内容`
+- Priority 1-5 (1=trivial, 5=critical). Untagged → 3.
+- `current_memory.txt` is a mirror for fast loading, synced after every write.
+- `cleanup_memories()` runs during sleep: probabilistically deletes priority ≤2, age >7 days.
+
+**Short-term** (`short_term_memory.txt`):
+- Records recent user+AI messages with timestamps.
+- Max 5000 chars; when exceeded, forgets oldest 20% by time weight.
+- Injected into system prompt for conversation continuity.
+
+**News knowledge base** (`news_knowledge.txt`):
+- Format: `=== topic ===\n[date] source\ncontent\n`
+- Auto-detects news topics in user messages → searches cache first, then web → caches results.
 
 ### Key files
 
 | File | Purpose |
 |------|---------|
-| `girlfriend.py` | Main application source (~800 lines) |
-| `config.txt` | API credentials (must be created before first run) |
-| `settings.ini` | Runtime settings (heartbeat, sleep, cleanup, reaction delay, page size) |
-| `chat_history.txt` | Persistent chat log (auto-generated, bubble-per-line format) |
-| `memories.txt` | Extracted user memories with priority levels (auto-generated) |
-| `current_memory.txt` | Mirrored active memories for context loading (auto-generated) |
-| `build.py` | PyInstaller build wrapper with heavy conda package exclusions |
-| `AI_Girlfriend.spec` | PyInstaller spec file |
-| `run.bat` | Launcher using conda env (`D:\ProgramData\Anaconda\envs\galgame\python.exe`) |
-| `install.bat` | Setup script: finds/creates conda env or uses system Python, creates venv, installs deps |
+| `main.py` | Entry point + `GirlfriendChatApp` (QMainWindow) — orchestrator |
+| `config.py` | Constants, all data paths (under `data/`), `SYSTEM_PROMPT`, `HEARTBEAT_TOPICS`, bubble tags |
+| `models.py` | `ModelManager` — unified API client (chat/vision/image gen) |
+| `memory.py` | Memory system: load/extract/cleanup + `MemoryManager` (forgetting & consolidation) |
+| `chat_history.py` | Chat I/O — text/image/link/quote bubbles, pagination, format conversion |
+| `message_splitter.py` | `split_message()` — split long AI replies into short sequential bubbles |
+| `heartbeat.py` | `HeartbeatManager` — script sharing + preset/news/personalized topics + daily share |
+| `sleep_mode.py` | `SleepManager` — sleep detection + memory cleanup (uses TkCompat adapter) |
+| `web_search.py` | DashScope `enable_search` wrapper — trending topics + content discovery |
+| `news_knowledge.py` | News knowledge base — detect/search/cache + **opinion generation** |
+| `image_handler.py` | `ImageHandler` — save user images, vision analysis, image generation |
+| `script_manager.py` | 7-day script system — generate/cache/share daily life events |
+| `profile_manager.py` | Xiao Tian's preference profile — generate/binary store/inject into system prompt |
+| `settings.py` | `load_settings()` / `save_settings()` only. **Ignore the tkinter `SettingsDialog` in this file.** |
+| `ui_qt/chat_area.py` | `ChatArea` — QScrollArea + bubble rendering + `BackgroundWidget` (paintEvent background) |
+| `ui_qt/input_area.py` | `InputArea` — QTextEdit + 📎 attach + send button |
+| `ui_qt/settings_dialog.py` | **Active** `SettingsDialog` (PyQt5) — includes identity & script settings |
+| `ui_qt/background_dialog.py` | Background settings — solid color / import image / AI generate (INS & iPhone beauty) |
+| `ui_qt/dialogs.py` | `DateSearchDialog` — jump to chat history by date |
+| `ui_qt/tk_compat.py` | `TkCompat` — tkinter API adapter so `sleep_mode.py` works in PyQt5 |
+| `data/` | **All runtime data** — config, memories, chat history, images, scripts, profile |
 
 ### UI details
 
-- tkinter with Canvas + Frame for scrollable chat area (not a simple Text widget)
-- Message bubbles: green (`#dcf8c6`) for user, white (`#ffffff`) for AI, yellow (`#fff8e1`) for heartbeat
-- Date separators: centered, gray text like "—— 2026年7月28日 ——"
-- Mouse wheel scrolling supported
-- Enter to send, Shift+Enter for newline
-- Status bar at bottom shows "小甜正在输入..." during API calls (including reaction delay wait)
-- Menu bar with "菜单" → "设置" / "查找聊天记录"
-- Window: 500x650, resizable down to 400x500
+- PyQt5 with QScrollArea + custom `BackgroundWidget` for scrollable chat area
+- Message bubbles: green (`#dcf8c6`) user, white (`#ffffff`) AI, yellow (`#fff8e1`) heartbeat
+- Rounded corners (border-radius: 12px) via Qt StyleSheets
+- Image bubbles: thumbnail (max 300px) with click-to-open in system viewer
+- Date separators: "—— 2026年7月28日 ——"
+- 📎 button for image attachment; Enter to send; Shift+Enter for newline
+- Status bar: "小甜正在输入…" / "小甜正在画画…" / "正在生成背景图片…"
+- Chat background: solid color / custom image / AI-generated (INS & iPhone beauty styles)
+- Window: default 800x1100, min 500x600
